@@ -67,7 +67,7 @@ main{padding:20px 16px}
 .box h3{font-size:20px;margin-bottom:10px}
 .por{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .por button{width:48px;height:48px;border-radius:50%;border:0;background:var(--acc);color:#fff;font-size:26px;font-weight:700;line-height:1}
-.por output{font-size:28px;font-weight:800;min-width:2.2ch;text-align:center}
+.por input{font-size:26px;font-weight:800;width:4.2ch;text-align:center;border:1px solid var(--line);border-radius:12px;background:var(--bg);min-height:48px;padding:0 4px}
 .por small{color:var(--mute)}
 .por .reset{width:auto;height:36px;border-radius:99px;font-size:14px;padding:0 12px;background:none;border:1px solid var(--line);color:var(--ink);font-weight:600}
 .zt{width:100%;border-collapse:collapse;margin-top:12px}
@@ -252,6 +252,11 @@ function fmtQ(q,unit){
   return u?s+' '+u:s;
 }
 const qIn=q=>q==null?'':String(q).replace('.',',');
+const ERTRAG={portionen:'Portionen',l:'Liter',kg:'Kilogramm'};
+const ertragOf=r=>ERTRAG[r&&r.ertrag]?r.ertrag:'portionen';
+const numDe=n=>(Math.round(n*1000)/1000).toLocaleString('de-DE');
+function ertragLabel(u,n){return u==='portionen'?numDe(n)+(n===1?' Portion':' Portionen'):numDe(n)+' '+u}
+const stepOf=(u,base)=>u==='portionen'?1:base<1?0.1:0.5;
 
 /* ---------- Routing ---------- */
 function route(){
@@ -287,7 +292,7 @@ function itemHtml(r,q){
   const zn=(r.zutaten||[]).length;
   let name=esc(r.name);
   if(q){const i=norm(r.name).indexOf(q);if(i>=0&&norm(r.name).length===String(r.name).length)name=esc(r.name.slice(0,i))+'<mark class="hl">'+esc(r.name.slice(i,i+q.length))+'</mark>'+esc(r.name.slice(i+q.length))}
-  return `<li><a class="item" href="#r-${esc(r.id)}">${th}<span class="tx"><b>${name}</b><small>${zn} Zutaten · ${esc(r.portionen||1)} Port.<span class="dots">${dots}</span></small></span></a></li>`;
+  return `<li><a class="item" href="#r-${esc(r.id)}">${th}<span class="tx"><b>${name}</b><small>${zn} Zutaten · ${esc(ertragLabel(ertragOf(r),+r.portionen||1))}<span class="dots">${dots}</span></small></span></a></li>`;
 }
 function search(q){
   const n=norm(q).trim();if(!n)return[];
@@ -334,7 +339,7 @@ function renderPosten(k){
 function renderRezept(id){
   const r=recipes.get(id);
   if(!r){view.innerHTML=`<button class="back" type="button" data-go="">‹ Zurück</button><div class="empty">${mode==='wait'?'Lade…':'Dieses Rezept gibt es nicht (mehr).'}</div>`;return}
-  const base=+r.portionen||1,cur=factor[id]||base,f=cur/base;
+  const u=ertragOf(r),base=+r.portionen||1,cur=factor[id]||base,f=cur/base;
   const fotos=r.fotos||[];
   const n=note[id];
   let noteHtml='';
@@ -350,8 +355,8 @@ function renderRezept(id){
   <div class="chips">${(r.posten||[]).filter(k=>PM[k]).map(k=>`<a class="chip" href="#posten-${k}" style="background:${PM[k].c}">${PM[k].n}</a>`).join('')}</div>
   <div class="box">
     <h3>Zutaten</h3>
-    <div class="por"><button type="button" data-por="-1" aria-label="Weniger Portionen">−</button><output id="por">${cur}</output><button type="button" data-por="1" aria-label="Mehr Portionen">+</button>
-    <small>Portionen${cur!==base?` · Grundrezept ${base}`:''}</small>${cur!==base?`<button class="reset" type="button" data-por="0">Zurück auf ${base}</button>`:''}</div>
+    <div class="por"><button type="button" data-por="-1" aria-label="Weniger">−</button><input id="por-in" type="text" inputmode="decimal" value="${esc(qIn(Math.round(cur*1000)/1000))}" aria-label="Menge (${ERTRAG[u]})"><button type="button" data-por="1" aria-label="Mehr">+</button>
+    <small>${u==='portionen'?'Portionen':u==='l'?'Liter':'kg'}${cur!==base?` · Grundrezept ${esc(ertragLabel(u,base))}`:''}</small>${cur!==base?`<button class="reset" type="button" data-por="0">Zurück auf ${esc(ertragLabel(u,base))}</button>`:''}</div>
     ${(r.zutaten||[]).length?`<table class="zt"><tbody>${r.zutaten.map(z=>`<tr class="${f!==1&&z.menge!=null?'on':''}"><td>${esc(fmtQ(z.menge==null?null:z.menge*f,z.einheit))}</td><td>${esc(z.name)}</td></tr>`).join('')}</tbody></table>
     <div class="acts" style="margin-top:12px"><button class="btn2" type="button" data-copy>Zutatenliste kopieren</button></div>`:'<p class="hint">Keine Zutaten eingetragen.</p>'}
   </div>
@@ -360,8 +365,9 @@ function renderRezept(id){
 }
 
 /* ---------- Formular ---------- */
-function blankDraft(){return{id:null,name:'',portionen:4,posten:[],zutaten:[{menge:'',einheit:'g',name:''},{menge:'',einheit:'g',name:''},{menge:'',einheit:'g',name:''}],fotos:[],zubereitung:'',busy:0,orig:null}}
-function draftFrom(r){return{id:r.id,name:r.name||'',portionen:r.portionen||4,posten:[...(r.posten||[])],zutaten:(r.zutaten||[]).map(z=>({menge:qIn(z.menge),einheit:z.einheit||'',name:z.name||''})),fotos:[...(r.fotos||[])],zubereitung:r.zubereitung||'',busy:0,orig:(r.fotos||[]).map(f=>f.id)}}
+function blankDraft(){return{id:null,name:'',portionen:'4',ertrag:'portionen',posten:[],zutaten:[{menge:'',einheit:'g',name:''},{menge:'',einheit:'g',name:''},{menge:'',einheit:'g',name:''}],fotos:[],zubereitung:'',busy:0,orig:null}}
+function draftFrom(r){return{id:r.id,name:r.name||'',portionen:qIn(r.portionen||4),ertrag:ertragOf(r),posten:[...(r.posten||[])],zutaten:(r.zutaten||[]).map(z=>({menge:qIn(z.menge),einheit:z.einheit||'',name:z.name||''})),fotos:[...(r.fotos||[])],zubereitung:r.zubereitung||'',busy:0,orig:(r.fotos||[]).map(f=>f.id)}}
+function fuerText(){const n=parseQ(draft.portionen);return n>0?'für '+ertragLabel(draft.ertrag||'portionen',n):''}
 function renderForm(){
   const rt=route();
   if(!draft||draft.id!==(rt.id||null)){
@@ -375,11 +381,13 @@ function renderForm(){
   <form id="frm" novalidate>
     <label class="l" for="f-name">Name des Gerichts</label>
     <input id="f-name" type="text" data-f="name" value="${esc(d.name)}" spellcheck="true" autocapitalize="sentences" placeholder="z. B. Sauce Hollandaise" required>
-    <label class="l" for="f-por">Portionen (Grundrezept)</label>
-    <input id="f-por" type="number" inputmode="numeric" min="1" max="500" data-f="portionen" value="${esc(d.portionen)}" style="max-width:140px">
+    <label class="l" for="f-por">Rezept ergibt (Grundrezept)</label>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="f-por" type="text" inputmode="decimal" data-f="portionen" value="${esc(d.portionen)}" style="max-width:110px">
+    <select id="f-ert" data-f="ertrag" aria-label="Einheit des Ertrags" style="min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--bg);padding:0 12px;font-size:16px">${Object.entries(ERTRAG).map(([k,n])=>`<option value="${k}" ${d.ertrag===k?'selected':''}>${n}</option>`).join('')}</select></div>
+    <p class="hint">Z. B. 4 Portionen, 2 Liter Sauce oder 1,5 Kilogramm Teig. Danach lässt sich das Rezept genau darauf hochrechnen.</p>
     <span class="l" style="display:block;font-weight:700;margin:18px 0 6px">Posten <small style="font-weight:400;color:var(--mute)">(mehrere möglich)</small></span>
     <div class="pick">${POSTEN.map(p=>`<label style="--c:${p.c}"><input type="checkbox" id="f-p-${p.k}" data-post="${p.k}" ${d.posten.includes(p.k)?'checked':''}>${p.n}</label>`).join('')}</div>
-    <span class="l" style="display:block;font-weight:700;margin:18px 0 6px">Zutaten <small style="font-weight:400;color:var(--mute)">für ${esc(d.portionen)} Portionen</small></span>
+    <span class="l" style="display:block;font-weight:700;margin:18px 0 6px">Zutaten <small id="f-fuer" style="font-weight:400;color:var(--mute)">${esc(fuerText())}</small></span>
     <div class="zh"><span>Menge</span><span>Einheit</span><span>Zutat</span><span></span></div>
     <div id="zl">${d.zutaten.map((z,i)=>zRow(z,i)).join('')}</div>
     <datalist id="einh">${EINHEITEN.map(e=>`<option value="${e}">`).join('')}</datalist>
@@ -427,7 +435,7 @@ async function submit(){
   if(d.busy){err.textContent='Bitte warte, bis die Fotos hochgeladen sind.';return}
   const zutaten=d.zutaten.filter(z=>String(z.name).trim()||String(z.menge).trim()).map(z=>({menge:parseQ(z.menge),einheit:String(z.einheit||'').trim(),name:String(z.name||'').trim()}));
   const old=d.id?recipes.get(d.id):null;
-  const r={id:d.id||newId(),name,portionen:Math.max(1,Math.round(+d.portionen)||1),posten:POSTEN.map(p=>p.k).filter(k=>d.posten.includes(k)),zutaten,fotos:d.fotos,zubereitung:d.zubereitung.trim(),erstellt:old?.erstellt||Date.now(),geaendert:Date.now()};
+  const r={id:d.id||newId(),name,portionen:(()=>{const n=parseQ(d.portionen);return d.ertrag==='l'||d.ertrag==='kg'?(n>0?Math.round(n*1000)/1000:1):Math.max(1,Math.round(n)||1)})(),ertrag:ERTRAG[d.ertrag]?d.ertrag:'portionen',posten:POSTEN.map(p=>p.k).filter(k=>d.posten.includes(k)),zutaten,fotos:d.fotos,zubereitung:d.zubereitung.trim(),erstellt:old?.erstellt||Date.now(),geaendert:Date.now()};
   const btn=$('#fsave');btn.disabled=true;btn.textContent='Speichert…';
   try{await putRecipe(r)}
   catch(e){btn.disabled=false;btn.textContent='Speichern';err.textContent=e&&e.code==='quota_exceeded'?'Der Speicher ist voll. Lösche alte Rezepte oder Fotos.':'Speichern fehlgeschlagen. Bitte nochmal versuchen.';return}
@@ -530,10 +538,10 @@ async function fromPhoto(files){
     const parts=[];
     for(const f of files){const b=await shrink(f);parts.push({inline_data:{mime_type:b.type||'image/jpeg',data:await toB64(b)}})}
     parts.push({text:`Lies das Rezept auf ${files.length>1?'diesen Bildern (zusammen ein Rezept)':'diesem Bild'} und gib es als JSON zurück, auf Deutsch.
-Form: {"name": string, "portionen": number, "zutaten": [{"menge": number oder null, "einheit": string, "name": string}], "posten": [string], "zubereitung": string}
+Form: {"name": string, "portionen": number, "ertrag": "portionen" | "l" | "kg", "zutaten": [{"menge": number oder null, "einheit": string, "name": string}], "posten": [string], "zubereitung": string}
 Regeln:
 - menge als Zahl (1/2 = 0.5), null wenn keine Menge (z. B. "Salz nach Geschmack"). Einheit kurz: g, kg, ml, l, cl, EL, TL, Prise, Stk, Bund, Zehe, Blatt, Msp, Dose, Scheibe; leer wenn keine.
-- portionen: Anzahl Portionen/Personen laut Rezept, sonst 4.
+- portionen + ertrag: was das Rezept ergibt. Personen/Portionen/Stück: ertrag "portionen". Ergibt es eine Menge wie "ca. 2 l Sauce" oder "1,5 kg Teig", dann ertrag "l" bzw. "kg" und portionen als Zahl in dieser Einheit (500 ml = 0.5 l). Ohne Angabe: 4 und "portionen".
 - posten: ein oder mehrere passende Küchenposten aus genau dieser Liste: "gardemanger" (kalte Küche, Vorspeisen, Salate), "saucier" (Saucen, Fonds, Fleisch), "entremetier" (Beilagen, Gemüse, Suppen, Eier), "patissier" (Desserts, Gebäck, Teige), "sonstiges" (alles andere).
 - zubereitung: die Arbeitsschritte vollständig, jeder Schritt in einer eigenen Zeile (getrennt durch \\n), ohne Nummern.
 - Nichts erfinden. Ist kein Rezept zu erkennen, gib {"name": ""} zurück.`});
@@ -564,7 +572,8 @@ Regeln:
     if(!r||!String(r.name||'').trim())throw new Error('Auf dem Foto wurde kein Rezept erkannt.');
     if(draft!==d)return;
     d.name=String(r.name).trim();
-    if(+r.portionen>0)d.portionen=Math.round(+r.portionen);
+    const eu=ERTRAG[r.ertrag]?r.ertrag:'portionen';
+    if(+r.portionen>0){d.ertrag=eu;d.portionen=qIn(eu==='portionen'?Math.round(+r.portionen):Math.round(+r.portionen*1000)/1000)}
     const z=Array.isArray(r.zutaten)?r.zutaten.filter(x=>x&&String(x.name||'').trim()):[];
     if(z.length)d.zutaten=z.map(x=>({menge:typeof x.menge==='number'&&isFinite(x.menge)?qIn(Math.round(x.menge*1000)/1000):qIn(parseQ(x.menge)),einheit:String(x.einheit||'').trim(),name:String(x.name).trim()}));
     const ps=Array.isArray(r.posten)?r.posten.map(k=>String(k).toLowerCase()).map(k=>k==='rotisseur'?'sonstiges':k).filter(k=>PM[k]):[];
@@ -594,11 +603,12 @@ document.addEventListener('click',async e=>{
   if(ds.por!==undefined){
     const id=route().id,r=recipes.get(id);if(!r)return;
     const base=+r.portionen||1,c=factor[id]||base;
-    factor[id]=ds.por==='0'?base:Math.max(1,c+ +ds.por);renderRezept(id);return;
+    const st=stepOf(ertragOf(r),base);
+    factor[id]=ds.por==='0'?base:Math.max(st,Math.round((c+ +ds.por*st)*1000)/1000);renderRezept(id);return;
   }
   if('copy' in ds){
-    const r=recipes.get(route().id);if(!r)return;const f=(factor[r.id]||r.portionen)/(r.portionen||1);
-    const txt=`${r.name} (${factor[r.id]||r.portionen} Portionen)\n`+r.zutaten.map(z=>`- ${fmtQ(z.menge==null?null:z.menge*f,z.einheit)} ${z.name}`.replace(/\s+/g,' ')).join('\n');
+    const r=recipes.get(route().id);if(!r)return;const f=(factor[r.id]||+r.portionen||1)/(+r.portionen||1);
+    const txt=`${r.name} (${ertragLabel(ertragOf(r),factor[r.id]||+r.portionen||1)})\n`+r.zutaten.map(z=>`- ${fmtQ(z.menge==null?null:z.menge*f,z.einheit)} ${z.name}`.replace(/\s+/g,' ')).join('\n');
     try{await navigator.clipboard.writeText(txt);toast('Zutatenliste kopiert')}catch(err){toast('Kopieren nicht möglich')}
     return;
   }
@@ -615,11 +625,11 @@ document.addEventListener('input',e=>{
   const t=e.target;
   if(t===qEl){qx.hidden=!qEl.value;if(route().v!=='home')go('');else renderHome();return}
   if(!draft)return;
-  if(t.dataset.f){draft[t.dataset.f]=t.value;if(t.dataset.f==='portionen'){const s=document.querySelector('.zh')?.previousElementSibling?.querySelector('small');if(s)s.textContent='für '+t.value+' Portionen'}}
+  if(t.dataset.f){draft[t.dataset.f]=t.value;if(t.dataset.f==='portionen'||t.dataset.f==='ertrag'){const s=$('#f-fuer');if(s)s.textContent=fuerText()}}
   else if(t.dataset.z){const i=+t.closest('.zr').dataset.i;draft.zutaten[i][t.dataset.z]=t.value}
   else if(t.dataset.post){draft.posten=POSTEN.map(p=>p.k).filter(k=>$('#f-p-'+k).checked)}
 });
-document.addEventListener('change',e=>{if(e.target.id==='imp'&&e.target.files.length){importFile(e.target.files[0]);e.target.value='';return}if(e.target.id==='ki-file'&&e.target.files.length){fromPhoto([...e.target.files]);e.target.value='';return}if(e.target.id==='f-file'&&e.target.files.length){addFotos([...e.target.files]);e.target.value=''}});
+document.addEventListener('change',e=>{if(e.target.id==='por-in'){const id=route().id,r=recipes.get(id),n=parseQ(e.target.value);if(r){if(n>0)factor[id]=n;renderRezept(id)}return}if(e.target.id==='imp'&&e.target.files.length){importFile(e.target.files[0]);e.target.value='';return}if(e.target.id==='ki-file'&&e.target.files.length){fromPhoto([...e.target.files]);e.target.value='';return}if(e.target.id==='f-file'&&e.target.files.length){addFotos([...e.target.files]);e.target.value=''}});
 document.addEventListener('submit',e=>{e.preventDefault();submit()});
 qx.addEventListener('click',()=>{qEl.value='';qx.hidden=true;renderHome();qEl.focus()});
 document.addEventListener('keydown',e=>{
