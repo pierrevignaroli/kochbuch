@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#141312);--ink:light-dark(#1c1b1a,#f3efe9);--mute:light-dark(#5f5a55,#b4ada5);--line:light-dark(#e6e1db,#2e2b29);--card:light-dark(#f6f3ef,#1f1d1b);--head:#1c1b1a;--acc:#d7332a;--acc-ink:#fff;
---gm:#1f7a6d;--sa:#7a3b1d;--en:#c8661a;--pa:#c43d6f;--ro:#9e2a22}
+--gm:#1f7a6d;--sa:#7a3b1d;--en:#c8661a;--pa:#c43d6f;--so:#4b5663}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Roboto,system-ui,sans-serif;overflow-x:clip;padding-bottom:96px}
@@ -108,12 +108,25 @@ form textarea{min-height:200px;resize:vertical;line-height:1.5}
 .modal>div{background:var(--bg);border-radius:18px;padding:20px;max-width:420px;width:100%}
 .modal h3{font-size:22px;margin-bottom:8px}
 .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--head);color:#fff;border-radius:12px;padding:10px 16px;z-index:11;font-size:15px;max-width:90vw}
+#splash{position:fixed;inset:0;z-index:20;background:#1c1b1a;display:grid;place-items:center;animation:sOut .45s ease 1.25s forwards}
+#splash div{display:grid;justify-items:center;gap:14px;color:#f3efe9}
+#splash svg{animation:hat 1s cubic-bezier(.3,1.6,.5,1) both}
+#splash .steam{animation:steam 1.2s ease-out .35s both}
+#splash b{font-size:36px;font-weight:800;letter-spacing:-.01em;animation:rise .6s ease .45s both}
+@keyframes hat{0%{transform:translateY(30px) scale(.4) rotate(-12deg);opacity:0}100%{transform:none;opacity:1}}
+@keyframes steam{0%{opacity:0;transform:translateY(8px)}50%{opacity:.8}100%{opacity:0;transform:translateY(-14px)}}
+@keyframes rise{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:none}}
+@keyframes sOut{to{opacity:0;visibility:hidden}}
+@media(prefers-reduced-motion:reduce){#splash{animation-delay:.3s}#splash *{animation:none!important}}
 .hl{background:light-dark(#ffe28a,#6b5200);color:inherit;border-radius:3px}
 @media(min-width:620px){.posten{grid-template-columns:repeat(3,minmax(0,1fr))}.post:last-child:nth-child(odd){grid-column:auto}.post{min-height:140px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
+<div id="splash" aria-hidden="true"><div>
+<svg width="120" height="132" viewBox="0 0 34 38"><g class="steam" fill="none" stroke="#b4ada5" stroke-width="1.2" stroke-linecap="round"><path d="M12 5c-1-1.5 1-2.5 0-4"/><path d="M17 4c-1-1.5 1-2.5 0-4"/><path d="M22 5c-1-1.5 1-2.5 0-4"/></g><g transform="translate(0 4)"><path d="M9 15c-4 0-6-3-6-6s3-6 6-5c1-2 3-3 5-3s4 1 5 3c3-1 6 1 6 5s-2 6-6 6v11H9z" fill="#f3efe9"/><rect x="9" y="27" width="16" height="4" rx="1" fill="#d7332a"/></g></svg>
+<b>Kochbuch</b></div></div>
 <header>
   <div class="wrap">
     <div class="brand">
@@ -138,7 +151,7 @@ const POSTEN=[
   {k:'saucier',n:'Saucier',d:'Saucen, Fonds, Fleisch',c:'var(--sa)'},
   {k:'entremetier',n:'Entremetier',d:'Beilagen, Gemüse, Suppen',c:'var(--en)'},
   {k:'patissier',n:'Pâtissier',d:'Desserts, Gebäck, Teige',c:'var(--pa)'},
-  {k:'rotisseur',n:'Rôtisseur',d:'Braten, Grill, Geschmortes',c:'var(--ro)'}
+  {k:'sonstiges',n:'Sonstiges',d:'Alles, was sonst nirgends passt',c:'var(--so)'}
 ];
 const PM=Object.fromEntries(POSTEN.map(p=>[p.k,p]));
 const EINHEITEN=['g','kg','ml','l','cl','EL','TL','Prise','Stk','Bund','Zehe','Blatt','Msp','Dose','Scheibe'];
@@ -163,11 +176,13 @@ async function delFoto(id){await tx('fotos',1,s=>s.delete(id));if(urls.has(id)){
 function count(){setStatus(recipes.size===1?'1 Rezept':recipes.size+' Rezepte')}
 async function putRecipe(r){await tx('rezepte',1,s=>s.put(r));recipes.set(r.id,r);count()}
 async function delRecipe(r){await tx('rezepte',1,s=>s.delete(r.id));recipes.delete(r.id);for(const f of r.fotos||[])await delFoto(f.id).catch(()=>{});count()}
+function migPosten(a){return [...new Set(a.map(k=>k==='rotisseur'?'sonstiges':k))]}
 function setStatus(t){statusEl.textContent=t}
 async function connect(){
   try{
     idb=await openDb();
     const all=await tx('rezepte',0,s=>s.getAll());
+    for(const r of all)if((r.posten||[]).includes('rotisseur')){r.posten=migPosten(r.posten);await tx('rezepte',1,s=>s.put(r))}
     recipes=new Map(all.map(r=>[r.id,r]));
     for(const r of all)for(const f of r.fotos||[])await loadFoto(f.id).catch(()=>{});
     if(draft)for(const f of draft.fotos||[])await loadFoto(f.id).catch(()=>{});
@@ -211,7 +226,7 @@ async function importFile(file){
     const old=recipes.get(r.id);
     if(old&&(old.geaendert||0)>=(r.geaendert||0))continue;
     for(const f of r.fotos||[])if(data.fotos&&data.fotos[f.id]&&!urls.has(f.id)){const bl=fromB64(data.fotos[f.id]);await tx('fotos',1,s=>s.put(bl,f.id));urls.set(f.id,URL.createObjectURL(bl))}
-    await putRecipe({...r,fotos:(r.fotos||[]).map(f=>({id:f.id}))});old?akt++:neu++;
+    await putRecipe({...r,posten:migPosten(r.posten||[]),fotos:(r.fotos||[]).map(f=>({id:f.id}))});old?akt++:neu++;
   }
   toast(`Import fertig: ${neu} neu, ${akt} aktualisiert`);render();
 }
@@ -527,6 +542,7 @@ function start(d){
 }
 let saved={};try{saved=JSON.parse(localStorage.getItem('kochbuch.entwurf')||'{}')}catch(e){}
 start(saved);
+setTimeout(()=>{const sp=document.getElementById('splash');if(sp)sp.remove()},2000);
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>

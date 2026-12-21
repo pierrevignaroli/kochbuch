@@ -3,7 +3,7 @@
 Persönliches Kochbuch für die Profiküche als installierbare Web-App (PWA), gebaut für Android (Google Pixel 10).
 
 - Suche nach gespeicherten Gerichten (Name, Zutaten, Posten)
-- Posten: Gardemanger, Saucier, Entremetier, Pâtissier, Rôtisseur (mehrere pro Rezept)
+- Posten: Gardemanger, Saucier, Entremetier, Pâtissier, Sonstiges (mehrere pro Rezept)
 - Zutaten mit Mengen, automatisch nach Portionen hochgerechnet
 - Fotos (werden auf 1600 px verkleinert)
 - Automatische Rechtschreibprüfung nach dem Speichern über die LanguageTool-API, mit Rückgängig
