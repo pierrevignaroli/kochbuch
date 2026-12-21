@@ -537,11 +537,26 @@ Regeln:
 - posten: ein oder mehrere passende Küchenposten aus genau dieser Liste: "gardemanger" (kalte Küche, Vorspeisen, Salate), "saucier" (Saucen, Fonds, Fleisch), "entremetier" (Beilagen, Gemüse, Suppen, Eier), "patissier" (Desserts, Gebäck, Teige), "sonstiges" (alles andere).
 - zubereitung: die Arbeitsschritte vollständig, jeder Schritt in einer eigenen Zeile (getrennt durch \\n), ohne Nummern.
 - Nichts erfinden. Ist kein Rezept zu erkennen, gib {"name": ""} zurück.`});
-    let res=await gemini('gemini-flash-latest',parts,key);
-    if(res.status===404)res=await gemini('gemini-3.6-flash',parts,key);
-    if(!res.ok){
-      const st=res.status;let m='';try{m=(await res.json()).error?.message||''}catch(e){}
-      throw new Error(st===400&&/key/i.test(m)||st===401||st===403?'Der Gemini-Schlüssel ist ungültig. Bitte in den Einstellungen prüfen.':st===429?'Das kostenlose Kontingent ist gerade aufgebraucht. Bitte in einer Minute (oder morgen) nochmal versuchen.':'Gemini-Fehler '+st+(m?': '+m:''));
+    // Mehrere Modelle nacheinander probieren: bei Überlastung (503/500), Kontingent (429) oder unbekanntem Modell (404)
+    const MODELS=['gemini-flash-latest','gemini-3.6-flash','gemini-3.5-flash-lite','gemini-flash-lite-latest','gemini-3.1-flash-lite'];
+    let res=null,st=0,m='',saw429=false,saw503=false;
+    outer:for(let mi=0;mi<MODELS.length;mi++){
+      for(let tries=0;tries<(mi?1:2);tries++){
+        if(mi||tries){kiMsg={t:'Gemini ist gerade ausgelastet, ich versuche es weiter…'};refreshKi()}
+        try{res=await gemini(MODELS[mi],parts,key)}catch(e){res=null}
+        if(res&&res.ok)break outer;
+        st=res?res.status:0;m='';if(res)try{m=(await res.json()).error?.message||''}catch(e){}
+        if(st===400&&/key/i.test(m)||st===401||st===403)throw new Error('Der Gemini-Schlüssel ist ungültig. Bitte über das Zahnrad oben rechts prüfen.');
+        if(st===429)saw429=true;if(st>=500||st===0)saw503=true;
+        if(st===404||st===429)break; // gleich nächstes Modell
+        if(st>=500||st===0){await new Promise(r=>setTimeout(r,1500));continue}
+        break;
+      }
+    }
+    if(!res||!res.ok){
+      throw new Error(saw503&&!saw429?'Die Gemini-Server sind gerade überlastet. Das liegt nicht an dir oder der App. Bitte in ein paar Minuten nochmal versuchen.':
+        saw429?'Das kostenlose Gemini-Kontingent ist gerade aufgebraucht. Bitte in ein paar Minuten oder morgen nochmal versuchen.':
+        'Das Rezept konnte nicht gelesen werden (Fehler '+st+'). Bitte später nochmal versuchen.');
     }
     const j=await res.json();
     const txt=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');
