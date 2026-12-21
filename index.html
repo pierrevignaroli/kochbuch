@@ -14,6 +14,7 @@
 --gm:#1f7a6d;--sa:#7a3b1d;--en:#c8661a;--pa:#c43d6f;--so:#4b5663}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Roboto,system-ui,sans-serif;overflow-x:clip;padding-bottom:96px}
 button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -133,6 +134,7 @@ form textarea{min-height:200px;resize:vertical;line-height:1.5}
       <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="M9 15c-4 0-6-3-6-6s3-6 6-5c1-2 3-3 5-3s4 1 5 3c3-1 6 1 6 5s-2 6-6 6v11H9z" fill="#f3efe9"/><rect x="9" y="27" width="16" height="4" rx="1" fill="#d7332a"/></svg>
       <h1>Kochbuch</h1>
       <span class="st" id="status">Lade Rezepte…</span>
+      <button type="button" data-settings aria-label="Einstellungen" style="flex:none;width:44px;height:44px;border:0;border-radius:12px;background:none;color:#f3efe9;display:grid;place-items:center"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3h-4l-.4 2.7a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1L11 21h4l.4-2.7a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
     </div>
     <div class="search">
       <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="#5f5a55" stroke-width="2.4"/><path d="M15.5 15.5 21 21" stroke="#5f5a55" stroke-width="2.4" stroke-linecap="round"/></svg>
@@ -267,6 +269,7 @@ addEventListener('hashchange',()=>{navs++;render();scrollTo(0,0)});
 function render(){
   const r=route();
   $('#fab').hidden=r.v==='form';
+  if(r.v!=='form'){kiMsg=null;kiBusy=false}
   if(r.v!=='form'&&draft){for(const id of draft.added||[])delFoto(id).catch(()=>{});draft=null;clearDraft()}
   if(r.v==='home')renderHome();
   else if(r.v==='posten')renderPosten(r.k);
@@ -368,6 +371,7 @@ function renderForm(){
   const d=draft;
   view.innerHTML=`<button class="back" type="button" data-back>‹ Abbrechen</button>
   <h2 style="font-size:30px;margin:6px 0 4px">${d.id?'Rezept bearbeiten':'Neues Rezept'}</h2>
+  <div id="ki">${kiHtml(kiMsg,kiBusy)}</div>
   <form id="frm" novalidate>
     <label class="l" for="f-name">Name des Gerichts</label>
     <input id="f-name" type="text" data-f="name" value="${esc(d.name)}" spellcheck="true" autocapitalize="sentences" placeholder="z. B. Sauce Hollandaise" required>
@@ -482,6 +486,82 @@ async function spellcheck(r){
 }
 
 /* ---------- Dialoge ---------- */
+/* ---------- Rezept aus Foto (Google Gemini, eigener Schlüssel) ---------- */
+const KEY='kochbuch.geminiKey';
+const getKey=()=>{try{return localStorage.getItem(KEY)||''}catch(e){return ''}};
+function settings(){
+  const k=getKey();
+  layer.innerHTML=`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="s-t"><div style="max-height:90vh;overflow:auto">
+  <h3 id="s-t">Einstellungen</h3>
+  <label class="l" for="s-key" style="display:block;font-weight:700;margin:12px 0 6px">Gemini-API-Schlüssel (für „Aus Foto ausfüllen“)</label>
+  <input id="s-key" type="password" autocomplete="off" value="${esc(k)}" placeholder="AIza…" style="width:100%;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--bg);padding:10px 12px;font-size:16px">
+  <p class="hint">Der Schlüssel bleibt nur auf diesem Handy gespeichert.</p>
+  <details style="margin-top:10px"><summary style="font-weight:700;min-height:36px;cursor:pointer">So bekommst du einen kostenlosen Schlüssel</summary>
+  <ol style="padding-left:1.2em;margin:8px 0 0">
+    <li>Öffne <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> und melde dich mit deinem Google-Konto an.</li>
+    <li>Tippe auf <b>„API-Schlüssel erstellen“</b> (Create API key) und bestätige.</li>
+    <li>Kopiere den Schlüssel (beginnt meist mit „AIza“) und füge ihn oben ein.</li>
+  </ol>
+  <p class="hint">Im kostenlosen Kontingent sind mehrere Fotos pro Minute und viele pro Tag möglich. Gib den Schlüssel niemandem weiter.</p></details>
+  <div class="acts"><button class="btn" type="button" id="s-ok">Speichern</button>${k?'<button class="btn warn" type="button" id="s-del">Schlüssel löschen</button>':''}<button class="btn ghost" type="button" id="s-no">Schließen</button></div></div></div>`;
+  $('#s-ok').onclick=()=>{const v=$('#s-key').value.trim();try{v?localStorage.setItem(KEY,v):localStorage.removeItem(KEY)}catch(e){}layer.innerHTML='';toast(v?'Schlüssel gespeichert':'Kein Schlüssel gespeichert');if(route().v==='form')refreshKi()};
+  if($('#s-del'))$('#s-del').onclick=()=>{try{localStorage.removeItem(KEY)}catch(e){}layer.innerHTML='';toast('Schlüssel gelöscht');if(route().v==='form')refreshKi()};
+  $('#s-no').onclick=()=>{layer.innerHTML=''};
+}
+function kiHtml(msg,busy){
+  return `<div class="box" style="margin-top:12px;background:light-dark(#eef4ff,#16202e)"><b style="display:block;font-size:17px">Rezept aus Foto ausfüllen</b>
+  <p class="hint" style="margin:2px 0 10px">Foto vom Rezept (Kochbuch, Zettel, Bildschirmfoto) machen oder auswählen. Mehrere Seiten auf einmal gehen auch.</p>
+  ${busy?`<div class="note" style="margin:0">Rezept wird gelesen…</div>`:
+  getKey()?`<label class="btn" style="display:inline-flex;align-items:center;cursor:pointer;position:relative">Foto wählen<input type="file" id="ki-file" accept="image/*" multiple style="position:absolute;opacity:0;width:1px;height:1px"></label>`:
+  `<button class="btn ghost" type="button" data-settings>Erst Gemini-Schlüssel eintragen</button>`}
+  ${msg?`<div class="note ${msg.ok?'ok':''}" style="margin:10px 0 0">${esc(msg.t)}</div>`:''}</div>`;
+}
+let kiMsg=null,kiBusy=false;
+function refreshKi(){const el=$('#ki');if(el)el.innerHTML=kiHtml(kiMsg,kiBusy)}
+const toB64=blob=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(String(f.result).split(',')[1]);f.readAsDataURL(blob)});
+async function gemini(model,parts,key){
+  return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},
+    body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',temperature:0.1}})});
+}
+async function fromPhoto(files){
+  const key=getKey();if(!key){settings();return}
+  const d=draft;kiBusy=true;kiMsg=null;refreshKi();
+  try{
+    const parts=[];
+    for(const f of files){const b=await shrink(f);parts.push({inline_data:{mime_type:b.type||'image/jpeg',data:await toB64(b)}})}
+    parts.push({text:`Lies das Rezept auf ${files.length>1?'diesen Bildern (zusammen ein Rezept)':'diesem Bild'} und gib es als JSON zurück, auf Deutsch.
+Form: {"name": string, "portionen": number, "zutaten": [{"menge": number oder null, "einheit": string, "name": string}], "posten": [string], "zubereitung": string}
+Regeln:
+- menge als Zahl (1/2 = 0.5), null wenn keine Menge (z. B. "Salz nach Geschmack"). Einheit kurz: g, kg, ml, l, cl, EL, TL, Prise, Stk, Bund, Zehe, Blatt, Msp, Dose, Scheibe; leer wenn keine.
+- portionen: Anzahl Portionen/Personen laut Rezept, sonst 4.
+- posten: ein oder mehrere passende Küchenposten aus genau dieser Liste: "gardemanger" (kalte Küche, Vorspeisen, Salate), "saucier" (Saucen, Fonds, Fleisch), "entremetier" (Beilagen, Gemüse, Suppen, Eier), "patissier" (Desserts, Gebäck, Teige), "sonstiges" (alles andere).
+- zubereitung: die Arbeitsschritte vollständig, jeder Schritt in einer eigenen Zeile (getrennt durch \\n), ohne Nummern.
+- Nichts erfinden. Ist kein Rezept zu erkennen, gib {"name": ""} zurück.`});
+    let res=await gemini('gemini-flash-latest',parts,key);
+    if(res.status===404)res=await gemini('gemini-3.6-flash',parts,key);
+    if(!res.ok){
+      const st=res.status;let m='';try{m=(await res.json()).error?.message||''}catch(e){}
+      throw new Error(st===400&&/key/i.test(m)||st===401||st===403?'Der Gemini-Schlüssel ist ungültig. Bitte in den Einstellungen prüfen.':st===429?'Das kostenlose Kontingent ist gerade aufgebraucht. Bitte in einer Minute (oder morgen) nochmal versuchen.':'Gemini-Fehler '+st+(m?': '+m:''));
+    }
+    const j=await res.json();
+    const txt=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');
+    let r;try{r=JSON.parse(txt.slice(txt.indexOf('{'),txt.lastIndexOf('}')+1))}catch(e){throw new Error('Die Antwort konnte nicht gelesen werden. Bitte nochmal versuchen.')}
+    if(!r||!String(r.name||'').trim())throw new Error('Auf dem Foto wurde kein Rezept erkannt.');
+    if(draft!==d)return;
+    d.name=String(r.name).trim();
+    if(+r.portionen>0)d.portionen=Math.round(+r.portionen);
+    const z=Array.isArray(r.zutaten)?r.zutaten.filter(x=>x&&String(x.name||'').trim()):[];
+    if(z.length)d.zutaten=z.map(x=>({menge:typeof x.menge==='number'&&isFinite(x.menge)?qIn(Math.round(x.menge*1000)/1000):qIn(parseQ(x.menge)),einheit:String(x.einheit||'').trim(),name:String(x.name).trim()}));
+    const ps=Array.isArray(r.posten)?r.posten.map(k=>String(k).toLowerCase()).map(k=>k==='rotisseur'?'sonstiges':k).filter(k=>PM[k]):[];
+    if(ps.length)d.posten=[...new Set([...d.posten,...ps])];
+    if(typeof r.zubereitung==='string'&&r.zubereitung.trim())d.zubereitung=r.zubereitung.trim();
+    kiBusy=false;kiMsg={ok:1,t:'Ausgefüllt. Bitte alles kurz prüfen und dann speichern.'};
+    renderForm();saveDraft();
+  }catch(e){
+    kiBusy=false;kiMsg={t:navigator.onLine===false?'Dafür brauchst du Internet.':(e&&e.message)||'Das hat nicht geklappt.'};refreshKi();
+  }
+}
+
 function toast(t){const el=document.createElement('div');el.className='toast';el.textContent=t;document.body.appendChild(el);setTimeout(()=>el.remove(),3500)}
 function ask(title,text,ok,fn){
   layer.innerHTML=`<div class="modal" role="dialog" aria-modal="true"><div><h3>${esc(title)}</h3><p>${esc(text)}</p><div class="acts"><button class="btn" type="button" id="m-ok">${esc(ok)}</button><button class="btn ghost" type="button" id="m-no">Abbrechen</button></div></div></div>`;
@@ -507,6 +587,7 @@ document.addEventListener('click',async e=>{
     try{await navigator.clipboard.writeText(txt);toast('Zutatenliste kopiert')}catch(err){toast('Kopieren nicht möglich')}
     return;
   }
+  if('settings' in ds){settings();return}
   if('export' in ds){exportAll(ds.export==='1').then(()=>render()).catch(()=>toast('Sicherung fehlgeschlagen'));return}
   if(ds.gal){const g=$('#gal');g.scrollBy({left:g.clientWidth*+ds.gal,behavior:'smooth'});return}
   if(ds.del){const r=recipes.get(ds.del);if(!r)return;ask('Rezept löschen?',`„${r.name}“ wird mit allen Fotos endgültig gelöscht.`,'Löschen',async()=>{try{await delRecipe(r);go('')}catch(err){toast('Löschen fehlgeschlagen')}});return}
@@ -523,7 +604,7 @@ document.addEventListener('input',e=>{
   else if(t.dataset.z){const i=+t.closest('.zr').dataset.i;draft.zutaten[i][t.dataset.z]=t.value}
   else if(t.dataset.post){draft.posten=POSTEN.map(p=>p.k).filter(k=>$('#f-p-'+k).checked)}
 });
-document.addEventListener('change',e=>{if(e.target.id==='imp'&&e.target.files.length){importFile(e.target.files[0]);e.target.value='';return}if(e.target.id==='f-file'&&e.target.files.length){addFotos([...e.target.files]);e.target.value=''}});
+document.addEventListener('change',e=>{if(e.target.id==='imp'&&e.target.files.length){importFile(e.target.files[0]);e.target.value='';return}if(e.target.id==='ki-file'&&e.target.files.length){fromPhoto([...e.target.files]);e.target.value='';return}if(e.target.id==='f-file'&&e.target.files.length){addFotos([...e.target.files]);e.target.value=''}});
 document.addEventListener('submit',e=>{e.preventDefault();submit()});
 qx.addEventListener('click',()=>{qEl.value='';qx.hidden=true;renderHome();qEl.focus()});
 document.addEventListener('keydown',e=>{
